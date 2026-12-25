@@ -57,7 +57,8 @@ textarea{width:100%;height:80px;font-size:.75rem;background:var(--bg);color:var(
 
 <div class="card">
   <b>記録の取り出し</b>
-  <div class="row" style="margin:8px 0"><button id="copy">CSVをコピー</button><button id="clear" class="sub">記録を消す</button></div>
+  <div class="row" style="margin:8px 0"><button id="save">CSVをファイルで保存</button><button id="share" class="sub">共有(ドライブ・メール等)</button></div>
+  <div class="row" style="margin:8px 0"><button id="copy" class="sub">CSVをコピー</button><button id="clear" class="sub">記録を消す</button></div>
   <textarea id="csv" readonly placeholder="ここにCSVが表示されます"></textarea>
 </div>
 
@@ -95,7 +96,7 @@ function onMotion(e){
   samples.push([(t-t0).toFixed(3),a.x.toFixed(3),a.y.toFixed(3),a.z.toFixed(3),r?(r.alpha||0).toFixed(1):"",r?(r.beta||0).toFixed(1):"",r?(r.gamma||0).toFixed(1):"",label]);
   buf.push({t,m});
   while(buf.length&&t-buf[0].t>130)buf.shift();
-  if(impactT===null&&m>P.impact){impactT=t;log("衝撃を検出: "+m.toFixed(2)+" g")}
+  if(impactT===null&&m>P.impact&&t-t0>3){impactT=t;log("衝撃を検出: "+m.toFixed(2)+" g")}
   if(t-lastEval>=0.5){lastEval=t;evaluate(t,m)}
 }
 function evaluate(t,m){
@@ -136,6 +137,23 @@ $("start").onclick=start;
 $("stop").onclick=()=>{running=false;$("start").textContent="開始";try{wake&&wake.release()}catch(e){}log("停止")};
 $("sos").onclick=()=>alertUser("SOSボタンが押されました");
 window.addEventListener("devicemotion",onMotion);
+function makeCsv(){return "t_sec,ax,ay,az,gyro_alpha,gyro_beta,gyro_gamma,label\n"+samples.map(r=>r.join(",")).join("\n")}
+function fname(){const d=new Date(),p=n=>String(n).padStart(2,"0");return "motion_"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+".csv"}
+$("save").onclick=()=>{
+  if(!samples.length){log("記録がありません");return}
+  const blob=new Blob(["\ufeff"+makeCsv()],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a"),n=fname();
+  a.href=url;a.download=n;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);log("ファイルを保存しました: "+n+"(ダウンロードフォルダ)");
+};
+$("share").onclick=async()=>{
+  if(!samples.length){log("記録がありません");return}
+  const file=new File(["\ufeff"+makeCsv()],fname(),{type:"text/csv"});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"センサー記録"});log("共有しました")}
+    else log("この端末では共有できません。ファイルで保存を使ってください");
+  }catch(e){log("共有を中止しました")}
+};
 $("copy").onclick=async()=>{
   const csv="t_sec,ax,ay,az,gyro_alpha,gyro_beta,gyro_gamma,label\n"+samples.map(r=>r.join(",")).join("\n");
   $("csv").value=csv;
